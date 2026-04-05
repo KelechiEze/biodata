@@ -23,10 +23,13 @@ import {
   Eraser,
   CheckSquare,
   Square,
-  Sun
+  Sun,
+  Loader2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useState, useEffect, useRef, PointerEvent, MouseEvent } from 'react';
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
 
 const Preloader = ({ onComplete }: { onComplete: () => void }) => {
   return (
@@ -211,6 +214,7 @@ const WriteableField = ({ label, className = "", height = "h-12", variant = "lig
         <label className={`font-display text-[11px] font-bold tracking-[0.1em] uppercase ${variant === 'dark' ? 'text-gray-500' : 'text-gray-400'}`}>{label}</label>
         <button 
           onClick={clear}
+          data-html2canvas-ignore
           className="opacity-0 transition-opacity group-hover:opacity-100 text-gray-300 hover:text-orange-400"
           title="Clear field"
         >
@@ -249,6 +253,52 @@ const WriteableCheckbox = ({ label }: { label: string }) => {
 
 export default function App() {
   const [isLoading, setIsLoading] = useState(true);
+  const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
+  const formRef = useRef<HTMLDivElement>(null);
+
+  const handleDownloadPDF = async () => {
+    if (!formRef.current) return;
+    
+    setIsGeneratingPDF(true);
+    
+    try {
+      // Small delay to ensure any hover states or transitions are settled
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      const element = formRef.current;
+      const canvas = await html2canvas(element, {
+        scale: 2, // Higher scale for better quality
+        useCORS: true,
+        logging: false,
+        backgroundColor: '#ffffff',
+        windowWidth: element.scrollWidth,
+        windowHeight: element.scrollHeight
+      });
+      
+      const imgData = canvas.toDataURL('image/jpeg', 0.95);
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'px',
+        format: [canvas.width / 2, canvas.height / 2]
+      });
+      
+      const imgProps = pdf.getImageProperties(imgData);
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
+      
+      pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+      pdf.save('DaySpring-Resort-Bio-Data-Form.pdf');
+      
+      // Optional: Open in new tab for immediate viewing
+      const pdfBlob = pdf.output('blob');
+      const pdfUrl = URL.createObjectURL(pdfBlob);
+      window.open(pdfUrl, '_blank');
+    } catch (error) {
+      console.error('Error generating PDF:', error);
+    } finally {
+      setIsGeneratingPDF(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-white font-sans text-gray-800 selection:bg-orange-100 selection:text-orange-600">
@@ -313,7 +363,7 @@ export default function App() {
           </section>
 
           {/* Main Content */}
-          <main className="mx-auto max-w-5xl px-6 py-16 md:py-24 lg:px-0 lg:py-32">
+          <main ref={formRef} className="mx-auto max-w-5xl px-6 py-16 md:py-24 lg:px-0 lg:py-32 bg-white">
             <div className="space-y-16 md:space-y-24 lg:space-y-32">
               {/* Section 1: Personal Information */}
               <section className="bg-gray-50 p-8 md:p-16 lg:p-24">
@@ -432,9 +482,19 @@ export default function App() {
                 <motion.button
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
-                  className="mt-16 md:mt-24 w-full bg-orange-400 py-5 md:py-6 font-display text-xs md:text-sm font-bold tracking-[0.2em] md:tracking-[0.4em] uppercase text-white transition-colors hover:bg-orange-500"
+                  onClick={handleDownloadPDF}
+                  disabled={isGeneratingPDF}
+                  data-html2canvas-ignore
+                  className="mt-16 md:mt-24 w-full bg-orange-400 py-5 md:py-6 font-display text-xs md:text-sm font-bold tracking-[0.2em] md:tracking-[0.4em] uppercase text-white transition-colors hover:bg-orange-500 disabled:bg-orange-300 disabled:cursor-not-allowed flex items-center justify-center gap-3"
                 >
-                  Submit Application
+                  {isGeneratingPDF ? (
+                    <>
+                      <Loader2 size={18} className="animate-spin" />
+                      Generating PDF...
+                    </>
+                  ) : (
+                    'Submit Application'
+                  )}
                 </motion.button>
               </section>
             </div>
